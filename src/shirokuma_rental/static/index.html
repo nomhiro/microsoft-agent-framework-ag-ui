@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>しろくまレンタカー · MAF × AG-UI PoC</title>
+    <style>
+      :root {
+        --bg: #0f1115;
+        --panel: #181b22;
+        --panel-2: #1f232c;
+        --line: #2a2f3a;
+        --text: #e5e7eb;
+        --muted: #9aa3b2;
+        --accent: #60a5fa;
+        --user: #2563eb;
+        --tool: #6b7280;
+        --warn: #f59e0b;
+        --err: #ef4444;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0; height: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+        background: var(--bg); color: var(--text);
+      }
+      .app { display: grid; grid-template-columns: 220px 1fr 320px; height: 100vh; }
+      aside { background: var(--panel); border-right: 1px solid var(--line); padding: 16px; }
+      aside h1 { font-size: 14px; margin: 0 0 12px; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase; }
+      .tabs { display: flex; flex-direction: column; gap: 4px; }
+      .tab {
+        padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 14px;
+        background: transparent; color: var(--text); border: 1px solid transparent;
+      }
+      .tab:hover { background: var(--panel-2); }
+      .tab.active { background: var(--panel-2); border-color: var(--accent); color: var(--accent); }
+      main { display: flex; flex-direction: column; min-width: 0; }
+      header {
+        padding: 14px 20px; border-bottom: 1px solid var(--line); display: flex;
+        align-items: center; justify-content: space-between; gap: 16px;
+      }
+      header .title { font-weight: 600; }
+      header .meta { color: var(--muted); font-size: 12px; }
+      header button {
+        background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+        border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 12px;
+      }
+      header button:hover { border-color: var(--accent); color: var(--accent); }
+      #log { flex: 1; overflow-y: auto; padding: 16px 20px; }
+      .msg { margin: 0 0 12px; display: flex; gap: 10px; align-items: flex-start; }
+      .msg .role {
+        font-size: 11px; color: var(--muted); width: 70px; flex: 0 0 70px;
+        padding-top: 4px; text-transform: uppercase; letter-spacing: 0.04em;
+      }
+      .msg .body {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+        padding: 8px 12px; max-width: 100%; word-wrap: break-word; white-space: pre-wrap;
+      }
+      .msg.user .body { background: #1e3a8a33; border-color: #2563eb55; }
+      .msg.assistant .body { background: var(--panel); }
+      .msg.tool .body { background: #11141a; color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
+      .msg.system .body { background: #422006; border-color: #b45309; color: #fcd34d; }
+      .msg.error .body { background: #450a0a; border-color: var(--err); color: #fecaca; }
+      .toolcall { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); margin: 4px 0; }
+      .toolcall .name { color: var(--accent); }
+      footer { border-top: 1px solid var(--line); padding: 12px 20px; }
+      .input-row { display: flex; gap: 8px; }
+      #input {
+        flex: 1; min-height: 40px; max-height: 200px; resize: vertical;
+        background: var(--panel); color: var(--text); border: 1px solid var(--line);
+        border-radius: 8px; padding: 10px 12px; font-size: 14px; font-family: inherit;
+      }
+      #send {
+        background: var(--accent); color: #0b1220; border: 0; border-radius: 8px;
+        padding: 0 18px; font-weight: 600; cursor: pointer; font-size: 14px;
+      }
+      #send:disabled { opacity: 0.5; cursor: progress; }
+      .approval {
+        margin: 8px 0; padding: 10px; background: #422006; border: 1px solid var(--warn);
+        border-radius: 8px; color: #fde68a;
+      }
+      .approval .actions { margin-top: 8px; display: flex; gap: 8px; }
+      .approval button {
+        padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px;
+        border: 1px solid var(--line);
+      }
+      .approval .approve { background: #16a34a; color: white; border-color: #16a34a; }
+      .approval .reject { background: #b91c1c; color: white; border-color: #b91c1c; }
+      .reservation-card {
+        margin: 8px 0; padding: 0; background: linear-gradient(135deg, #1e3a8a33 0%, #3730a333 100%);
+        border: 1px solid #6366f1; border-radius: 12px; overflow: hidden;
+      }
+      .reservation-card .head { padding: 10px 14px; background: #6366f1; color: white; font-weight: 600; font-size: 13px; }
+      .reservation-card .body { padding: 14px; display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 13px; }
+      .reservation-card .label { color: var(--muted); }
+      .reservation-card .total { grid-column: 1 / -1; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 18px; font-weight: 700; color: #fde047; text-align: right; }
+      .reservation-card .actions { padding: 10px 14px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; }
+      .reservation-card button {
+        padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600;
+        border: 1px solid var(--line);
+      }
+      .reservation-card .approve { background: #16a34a; color: white; border-color: #16a34a; }
+      .reservation-card .reject { background: transparent; color: #f87171; border-color: #b91c1c; }
+      .car-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 8px 0; }
+      .car-card {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+        cursor: pointer; transition: border-color 0.15s, transform 0.1s;
+      }
+      .car-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+      .car-card .emoji { font-size: 28px; }
+      .car-card .model { font-weight: 600; margin: 4px 0 2px; }
+      .car-card .meta { color: var(--muted); font-size: 12px; }
+      .car-card .price { color: #fde047; font-weight: 700; font-size: 16px; margin-top: 6px; }
+      .car-card .id { color: var(--muted); font-size: 10px; font-family: ui-monospace, monospace; margin-top: 2px; }
+      .grid-headline { font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
+      .booking-form {
+        background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; padding: 14px;
+        margin: 8px 0; display: grid; gap: 10px;
+      }
+      .booking-form h4 { margin: 0 0 4px; font-size: 13px; color: var(--accent); }
+      .booking-form label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 3px; }
+      .booking-form input, .booking-form select {
+        width: 100%; padding: 7px 10px; background: var(--panel-2); color: var(--text);
+        border: 1px solid var(--line); border-radius: 6px; font-size: 13px; font-family: inherit;
+      }
+      .booking-form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .booking-form .submit {
+        margin-top: 4px; background: var(--accent); color: #0b1220; border: 0;
+        padding: 9px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px;
+      }
+      .trip-plan {
+        background: linear-gradient(135deg, #064e3b66 0%, #0369a166 100%);
+        border: 1px solid #14b8a6; border-radius: 12px; padding: 0;
+        overflow: hidden; margin: 8px 0;
+      }
+      .trip-plan .head { padding: 12px 16px; background: #14b8a6; color: #0b1220; font-weight: 700; font-size: 14px; }
+      .trip-plan .summary { padding: 12px 16px; color: var(--text); font-size: 13px; border-bottom: 1px solid var(--line); line-height: 1.5; }
+      .trip-plan .itinerary { padding: 8px 16px; }
+      .trip-plan .day-row { display: grid; grid-template-columns: 60px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+      .trip-plan .day-row:last-child { border-bottom: 0; }
+      .trip-plan .day-label { color: #fde047; font-weight: 700; font-size: 13px; }
+      .trip-plan .day-date { color: var(--muted); font-size: 10px; }
+      .trip-plan .day-content .location { font-weight: 600; color: var(--text); font-size: 13px; }
+      .trip-plan .day-content .activity { color: var(--muted); font-size: 12px; margin-top: 3px; line-height: 1.4; }
+      .trip-plan .day-content .drive { color: #a78bfa; font-size: 11px; margin-top: 3px; }
+      .trip-plan .caveats { padding: 10px 16px; background: #422006aa; color: #fde68a; font-size: 12px; border-top: 1px solid var(--line); }
+      .trip-plan .caveats ul { margin: 4px 0 0; padding-left: 18px; }
+      .trip-plan .caveats li { margin: 3px 0; }
+      .trip-plan .footer { padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); }
+      .trip-plan .price { font-size: 18px; font-weight: 700; color: #fde047; }
+      .trip-plan .car-meta { color: var(--muted); font-size: 12px; }
+      .trip-plan .actions { padding: 0 16px 12px; display: flex; gap: 8px; justify-content: flex-end; }
+      .trip-plan .actions button { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--line); cursor: pointer; font-size: 13px; font-weight: 600; }
+      .trip-plan .actions .primary { background: #14b8a6; color: #0b1220; border-color: #14b8a6; }
+      .trip-plan .actions .secondary { background: transparent; color: var(--text); }
+      .sidepanel { background: var(--panel); border-left: 1px solid var(--line); padding: 16px; overflow-y: auto; }
+      .sidepanel h2 { font-size: 13px; color: var(--muted); margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+      pre.state { background: #0b0d12; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12px; color: #cbd5e1; overflow-x: auto; }
+      .status { font-size: 12px; color: var(--muted); margin-top: 12px; }
+      .status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
+      .status .dot.run { background: var(--accent); animation: pulse 1.5s infinite; }
+      .status .dot.ok { background: #16a34a; }
+      .status .dot.err { background: var(--err); }
+      @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside>
+        <h1>🐻‍❄️ Shirokuma Rental</h1>
+        <div class="tabs" id="tabs"></div>
+        <div class="status" style="margin-top: 16px;">
+          <div><span class="dot" id="dot"></span><span id="statusText">idle</span></div>
+        </div>
+      </aside>
+
+      <main>
+        <header>
+          <div>
+            <div class="title" id="featureTitle">Agentic Chat</div>
+            <div class="meta" id="featureMeta"></div>
+          </div>
+          <button id="reset">Reset conversation</button>
+        </header>
+        <div id="log"></div>
+        <footer>
+          <div class="input-row">
+            <textarea id="input" placeholder="メッセージを入力 (Ctrl+Enter で送信)"></textarea>
+            <button id="send">送信</button>
+          </div>
+        </footer>
+      </main>
+
+      <section class="sidepanel">
+        <h2>Reservation State</h2>
+        <pre class="state" id="state">{}</pre>
+        <h2 style="margin-top: 20px;">SSE Events</h2>
+        <pre class="state" id="events" style="max-height: 320px;"></pre>
+      </section>
+    </div>
+
+    <script>
+      const FEATURES = [
+        {
+          id: "reservation",
+          title: "予約アシスタント",
+          desc: "AI が車種カード/動的フォーム/承認カードを画面生成する統合体験",
+        },
+      ];
+
+      const uuid = () => "xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx".replace(/[xy]/g, c => {
+        const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16);
+      });
+
+      let activeFeature = FEATURES[0];
+      let messages = [];       // AG-UI 形式の history (これを毎回サーバーへ送る)
+      let state = {};
+      let threadId = uuid();
+      let pendingApproval = null;
+      let abortController = null;
+
+      const $log = document.getElementById("log");
+      const $tabs = document.getElementById("tabs");
+      const $input = document.getElementById("input");
+      const $send = document.getElementById("send");
+      const $reset = document.getElementById("reset");
+      const $title = document.getElementById("featureTitle");
+      const $meta = document.getElementById("featureMeta");
+      const $state = document.getElementById("state");
+      const $events = document.getElementById("events");
+      const $dot = document.getElementById("dot");
+      const $statusText = document.getElementById("statusText");
+
+      function setStatus(kind, text) {
+        $dot.className = "dot " + kind;
+        $statusText.textContent = text;
+      }
+
+      function renderTabs() {
+        $tabs.innerHTML = "";
+        for (const f of FEATURES) {
+          const btn = document.createElement("button");
+          btn.className = "tab" + (f.id === activeFeature.id ? " active" : "");
+          btn.textContent = f.title;
+          btn.onclick = () => { activeFeature = f; resetAll(); };
+          $tabs.appendChild(btn);
+        }
+      }
+
+      function resetAll() {
+        if (abortController) abortController.abort();
+        messages = [];
+        state = {};
+        threadId = uuid();
+        pendingApproval = null;
+        $log.innerHTML = "";
+        $state.textContent = "{}";
+        $events.textContent = "";
+        $title.textContent = activeFeature.title;
+        $meta.textContent = activeFeature.desc + " · POST /" + activeFeature.id;
+        renderTabs();
+        setStatus("", "idle");
+      }
+
+      function appendMessage(role, text, extraClass = "") {
+        const wrap = document.createElement("div");
+        wrap.className = "msg " + role + (extraClass ? " " + extraClass : "");
+        const r = document.createElement("div"); r.className = "role"; r.textContent = role;
+        const b = document.createElement("div"); b.className = "body"; b.textContent = text;
+        wrap.appendChild(r); wrap.appendChild(b);
+        $log.appendChild(wrap); $log.scrollTop = $log.scrollHeight;
+        return b;
+      }
+
+      function appendToolCall(name, args) {
+        const wrap = document.createElement("div");
+        wrap.className = "toolcall";
+        wrap.innerHTML = '<span class="name">⚙ ' + name + '</span>(' + (args || '') + ')';
+        $log.appendChild(wrap); $log.scrollTop = $log.scrollHeight;
+        return wrap;
+      }
+
+      function logEvent(ev) {
+        const line = ev.type + (ev.delta ? " " + JSON.stringify(ev.delta).slice(0, 80) : "");
+        $events.textContent = (line + "\n" + $events.textContent).slice(0, 4000);
+      }
+
+      function applyJsonPatch(target, ops) {
+        for (const op of ops || []) {
+          if (op.op !== "add" && op.op !== "replace") continue;
+          const path = (op.path || "").split("/").filter(Boolean);
+          let cur = target;
+          for (let i = 0; i < path.length - 1; i++) {
+            const k = path[i];
+            if (cur[k] == null || typeof cur[k] !== "object") cur[k] = {};
+            cur = cur[k];
+          }
+          if (path.length) cur[path[path.length - 1]] = op.value;
+        }
+        return target;
+      }
+
+      // Map of car class → emoji for the car grid card
+      const CAR_EMOJI = { compact: "🚗", suv: "🚙", ev: "⚡", kei: "🛺" };
+      const STORE_NAMES = {
+        CTS: "新千歳空港店",
+        SPK: "札幌駅前店",
+        HKD: "函館店",
+        ASA: "旭川店",
+      };
+
+      function renderCarGrid(args) {
+        if (args && args.headline) {
+          const h = document.createElement("div");
+          h.className = "grid-headline";
+          h.textContent = args.headline;
+          $log.appendChild(h);
+        }
+        const grid = document.createElement("div");
+        grid.className = "car-grid";
+        const cars = (args && Array.isArray(args.cars)) ? args.cars : [];
+        for (const car of cars) {
+          const c = document.createElement("div");
+          c.className = "car-card";
+          const emoji = CAR_EMOJI[car.class] || "🚘";
+          c.innerHTML =
+            '<div class="emoji">' + emoji + '</div>' +
+            '<div class="model">' + (car.model || car.car_id || "") + '</div>' +
+            '<div class="meta">' + (car.seats || "?") + '人乗り · ' + (car.transmission || "AT") + '</div>' +
+            '<div class="price">¥' + (car.daily_jpy || 0).toLocaleString() + '<span style="font-size: 11px; color: var(--muted)"> /日</span></div>' +
+            '<div class="id">' + (car.car_id || "") + '</div>';
+          c.onclick = () => {
+            const msg = (car.car_id || car.model || "この車") + " でお願いします";
+            $input.value = msg;
+            $send.click();
+          };
+          grid.appendChild(c);
+        }
+        $log.appendChild(grid);
+        $log.scrollTop = $log.scrollHeight;
+      }
+
+      function renderBookingForm(args) {
+        const needed = (args && Array.isArray(args.needed_fields)) ? args.needed_fields : [];
+        const current = (args && args.current) || {};
+        if (!needed.length) return;
+        const form = document.createElement("div");
+        form.className = "booking-form";
+        const title = document.createElement("h4");
+        title.textContent = "📋 必要な情報を入力してください";
+        form.appendChild(title);
+        const inputs = {};
+        const wrap = document.createElement("div");
+        for (const field of needed) {
+          const labelMap = {
+            car_id: ["車種ID", "text", "例: SUV-001"],
+            pickup_store: ["受取店舗", "select", ["CTS", "SPK", "HKD", "ASA"]],
+            dropoff_store: ["返却店舗", "select", ["CTS", "SPK", "HKD", "ASA"]],
+            pickup_date: ["受取日", "date", ""],
+            dropoff_date: ["返却日", "date", ""],
+            options: ["オプション", "text", "例: child_seat, winter_tire"],
+          };
+          const [label, type, hint] = labelMap[field] || [field, "text", ""];
+          const row = document.createElement("div");
+          row.innerHTML = '<label>' + label + '</label>';
+          let input;
+          if (type === "select") {
+            input = document.createElement("select");
+            input.innerHTML = '<option value="">(選択)</option>' +
+              hint.map(v => '<option value="' + v + '"' + (current[field] === v ? ' selected' : '') + '>' + (STORE_NAMES[v] || v) + ' (' + v + ')</option>').join("");
+          } else {
+            input = document.createElement("input");
+            input.type = type;
+            input.placeholder = hint;
+            if (current[field]) input.value = current[field];
+          }
+          row.appendChild(input);
+          inputs[field] = input;
+          wrap.appendChild(row);
+        }
+        form.appendChild(wrap);
+        const submit = document.createElement("button");
+        submit.className = "submit"; submit.textContent = "送信";
+        form.appendChild(submit);
+        $log.appendChild(form);
+        $log.scrollTop = $log.scrollHeight;
+        submit.onclick = () => {
+          const parts = [];
+          for (const k of needed) {
+            const v = inputs[k].value.trim();
+            if (v) parts.push(k + "=" + v);
+          }
+          if (!parts.length) return;
+          form.querySelectorAll("input,select,button").forEach(el => el.disabled = true);
+          $input.value = parts.join(", ");
+          $send.click();
+        };
+      }
+
+      function renderTripPlan(args) {
+        const a = args || {};
+        const wrap = document.createElement("div");
+        wrap.className = "trip-plan";
+        const itinerary = Array.isArray(a.itinerary) ? a.itinerary : [];
+        const itineraryHtml = itinerary.map(d => {
+          const day = d && d.day != null ? d.day : "?";
+          return '<div class="day-row">' +
+            '<div>' +
+              '<div class="day-label">Day ' + day + '</div>' +
+              (d && d.date ? '<div class="day-date">' + d.date + '</div>' : '') +
+            '</div>' +
+            '<div class="day-content">' +
+              '<div class="location">📍 ' + (d && d.location ? d.location : "") + '</div>' +
+              (d && d.activity ? '<div class="activity">' + d.activity + '</div>' : '') +
+              (d && d.drive_minutes ? '<div class="drive">🚗 移動 約 ' + d.drive_minutes + ' 分</div>' : '') +
+            '</div>' +
+          '</div>';
+        }).join("");
+        const caveats = Array.isArray(a.caveats) ? a.caveats.filter(Boolean) : [];
+        const caveatsHtml = caveats.length
+          ? '<div class="caveats"><strong>⚠ ご注意</strong><ul>' +
+              caveats.map(c => '<li>' + c + '</li>').join("") +
+            '</ul></div>'
+          : '';
+        const period = (a.pickup_date && a.dropoff_date) ? (a.pickup_date + " 〜 " + a.dropoff_date) : "";
+        wrap.innerHTML =
+          '<div class="head">🗺  ' + (a.title || "おすすめ旅行プラン") + '</div>' +
+          (a.summary ? '<div class="summary">' + a.summary + '</div>' : '') +
+          '<div class="itinerary">' + itineraryHtml + '</div>' +
+          caveatsHtml +
+          '<div class="footer">' +
+            '<div class="car-meta">' +
+              (period ? period : '') +
+              (a.pickup_store && a.dropoff_store ? (period ? ' · ' : '') + (STORE_NAMES[a.pickup_store] || a.pickup_store) + ' → ' + (STORE_NAMES[a.dropoff_store] || a.dropoff_store) : '') +
+            '</div>' +
+            '' /* trip plan stays qualitative; car & price come later */ +
+          '</div>';
+        const actions = document.createElement("div"); actions.className = "actions";
+        const tweak = document.createElement("button"); tweak.className = "secondary"; tweak.textContent = "少し変更したい";
+        const yes = document.createElement("button"); yes.className = "primary"; yes.textContent = "このプランで予約に進む";
+        actions.appendChild(tweak); actions.appendChild(yes);
+        wrap.appendChild(actions);
+        $log.appendChild(wrap); $log.scrollTop = $log.scrollHeight;
+        yes.onclick = () => {
+          [...actions.children].forEach(c => c.disabled = true);
+          $input.value = "このプランで進めてください。" +
+            (period ? " 期間は " + period + "。" : "") +
+            (a.pickup_store ? " 受取は " + a.pickup_store + "、" : "") +
+            (a.dropoff_store ? "返却は " + a.dropoff_store + " で。" : "") +
+            " 適した車種を提案して選ばせてください。";
+          $send.click();
+        };
+        tweak.onclick = () => {
+          [...actions.children].forEach(c => c.disabled = true);
+          $input.value = "プランを少し変更したいです。";
+          $input.focus();
+        };
+      }
+
+      function renderReservationApprovalCard(info) {
+        const a = info.innerArgs || {};
+        const wrap = document.createElement("div");
+        wrap.className = "reservation-card";
+        const days = (() => {
+          if (!a.pickup_date || !a.dropoff_date) return null;
+          const d1 = new Date(a.pickup_date), d2 = new Date(a.dropoff_date);
+          return Math.max(1, Math.round((d2 - d1) / 86400000));
+        })();
+        wrap.innerHTML =
+          '<div class="head">⚠ 予約内容のご確認 — ' + (info.innerName || "") + '</div>' +
+          '<div class="body">' +
+            '<div class="label">車種</div><div>' + (a.car_id || "?") + '</div>' +
+            '<div class="label">期間</div><div>' + (a.pickup_date || "?") + " 〜 " + (a.dropoff_date || "?") + (days ? " (" + days + "日)" : "") + '</div>' +
+            '<div class="label">受取</div><div>' + (STORE_NAMES[a.pickup_store] || a.pickup_store || "?") + '</div>' +
+            '<div class="label">返却</div><div>' + (STORE_NAMES[a.dropoff_store] || a.dropoff_store || "?") + '</div>' +
+            (a.options && a.options.length ? '<div class="label">オプション</div><div>' + a.options.join(", ") + '</div>' : '') +
+            '<div class="total">合計 ¥' + (a.total_jpy || 0).toLocaleString() + '</div>' +
+          '</div>';
+        const actions = document.createElement("div"); actions.className = "actions";
+        const yes = document.createElement("button"); yes.className = "approve"; yes.textContent = "✓ 予約を確定する";
+        const no = document.createElement("button"); no.className = "reject"; no.textContent = "✗ キャンセル";
+        actions.appendChild(no); actions.appendChild(yes);
+        wrap.appendChild(actions);
+        $log.appendChild(wrap); $log.scrollTop = $log.scrollHeight;
+        return new Promise((resolve) => {
+          yes.onclick = () => { actions.remove(); resolve(true); };
+          no.onclick  = () => { actions.remove(); resolve(false); };
+        });
+      }
+
+      function renderApproval(toolCallId, toolName, args) {
+        const wrap = document.createElement("div");
+        wrap.className = "approval";
+        const inner = toolName
+          ? "⚠ <b>" + toolName + "</b> の実行に承認が必要です"
+          : "⚠ 続行の承認が必要です";
+        wrap.innerHTML = inner + "<br>" +
+          '<pre style="margin: 6px 0; font-size: 12px;">' + JSON.stringify(args, null, 2) + "</pre>";
+        const actions = document.createElement("div"); actions.className = "actions";
+        const yes = document.createElement("button"); yes.className = "approve"; yes.textContent = "承認";
+        const no = document.createElement("button"); no.className = "reject"; no.textContent = "拒否";
+        actions.appendChild(yes); actions.appendChild(no);
+        wrap.appendChild(actions);
+        $log.appendChild(wrap); $log.scrollTop = $log.scrollHeight;
+        return new Promise((resolve) => {
+          yes.onclick = () => { wrap.querySelector(".actions").remove(); resolve(true); };
+          no.onclick  = () => { wrap.querySelector(".actions").remove(); resolve(false); };
+        });
+      }
+
+      // Send a follow-up turn that the MAF server interprets as a
+      // function_approval_response (the canonical HITL wire format,
+      // see _message_adapters.py line 826-846):
+      //   user message has a `function_approvals` array, each entry being
+      //   { id, call_id, name, arguments, approved }.
+      async function sendApprovalResult(accepted, info) {
+        const label = accepted ? "✓ 承認" : "✗ 拒否";
+        appendMessage("user", label);
+        messages.push({
+          id: uuid(),
+          role: "user",
+          content: "",
+          function_approvals: [{
+            id: info.approvalId,              // CustomEvent value.id (= content.id, registered in pending_approvals)
+            call_id: info.innerCallId,        // inner real tool_call_id
+            name: info.innerName,             // inner real tool name
+            arguments: info.innerArgs,        // inner real args (object)
+            approved: accepted,
+          }],
+        });
+        await sendTurn(null, { _skipUserPush: true });
+      }
+
+      async function sendTurn(userText, extras = {}) {
+        if (abortController) abortController.abort();
+        abortController = new AbortController();
+
+        const skipPush = extras._skipUserPush === true;
+        delete extras._skipUserPush;
+        if (!skipPush) {
+          const userMsg = { id: uuid(), role: "user", content: userText };
+          messages.push(userMsg);
+          appendMessage("user", userText);
+        }
+
+        // function_approvals is a transient field: only the most recent user
+        // message should carry it. If we resend it for older messages, the
+        // server's approval registry rejects it ("no matching pending approval
+        // request") because that approval has already been consumed.
+        const bodyMessages = messages.map((m, idx, arr) => {
+          if (idx < arr.length - 1 && m.function_approvals) {
+            const { function_approvals, ...rest } = m;
+            return rest;
+          }
+          return m;
+        });
+        const body = {
+          threadId, runId: uuid(), messages: bodyMessages, state,
+          tools: [], context: [], forwardedProps: {}, ...extras,
+        };
+
+        setStatus("run", "running…");
+        $send.disabled = true;
+
+        const url = "/" + activeFeature.id;
+        let res;
+        try {
+          res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
+            body: JSON.stringify(body),
+            signal: abortController.signal,
+          });
+        } catch (e) {
+          if (e.name !== "AbortError") appendMessage("error", "Fetch failed: " + e.message);
+          setStatus("err", "error"); $send.disabled = false; return;
+        }
+        if (!res.ok) {
+          appendMessage("error", "HTTP " + res.status + ": " + (await res.text()));
+          setStatus("err", "http " + res.status); $send.disabled = false; return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        const ctx = {
+          textBubble: null, textBuffer: "",
+          assistantMsg: null,                       // 現在組み立て中の assistant message
+          toolCalls: {},                            // toolCallId → {name, argsStr, parentMessageId}
+          approvalsByCallId: {},
+        };
+
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            let sep;
+            while ((sep = buf.indexOf("\n\n")) >= 0) {
+              const chunk = buf.slice(0, sep); buf = buf.slice(sep + 2);
+              for (const line of chunk.split("\n")) {
+                if (!line.startsWith("data:")) continue;
+                const data = line.slice(5).trim();
+                if (!data) continue;
+                let ev;
+                try { ev = JSON.parse(data); } catch { continue; }
+                logEvent(ev);
+                handleEvent(ev, ctx);
+              }
+            }
+          }
+          setStatus("ok", "done");
+        } catch (e) {
+          if (e.name !== "AbortError") {
+            appendMessage("error", "Stream error: " + e.message);
+            setStatus("err", "stream error");
+          }
+        } finally {
+          $send.disabled = false;
+        }
+      }
+
+      function ensureAssistant(ctx, parentMessageId) {
+        if (ctx.assistantMsg && ctx.assistantMsg.id === parentMessageId) return ctx.assistantMsg;
+        ctx.assistantMsg = {
+          id: parentMessageId || uuid(),
+          role: "assistant",
+          content: "",
+          tool_calls: [],
+        };
+        messages.push(ctx.assistantMsg);
+        return ctx.assistantMsg;
+      }
+
+      function handleEvent(ev, ctx) {
+        switch (ev.type) {
+          case "RUN_STARTED": break;
+          case "RUN_FINISHED": break;
+          case "RUN_ERROR":
+            appendMessage("error", ev.message || JSON.stringify(ev));
+            break;
+
+          case "TEXT_MESSAGE_START": {
+            ctx.textBubble = appendMessage("assistant", "");
+            ctx.textBuffer = "";
+            const msg = ensureAssistant(ctx, ev.messageId);
+            msg.id = ev.messageId || msg.id;
+            break;
+          }
+          case "TEXT_MESSAGE_CONTENT": {
+            const delta = ev.delta || "";
+            ctx.textBuffer += delta;
+            if (ctx.textBubble) ctx.textBubble.textContent = ctx.textBuffer;
+            if (ctx.assistantMsg) ctx.assistantMsg.content = ctx.textBuffer;
+            $log.scrollTop = $log.scrollHeight;
+            break;
+          }
+          case "TEXT_MESSAGE_END":
+            ctx.textBubble = null;
+            break;
+
+          case "TOOL_CALL_START": {
+            const parent = ev.parentMessageId || uuid();
+            const msg = ensureAssistant(ctx, parent);
+            const tc = {
+              id: ev.toolCallId,
+              type: "function",
+              function: { name: ev.toolCallName, arguments: "" },
+            };
+            msg.tool_calls.push(tc);
+            // Tools whose only purpose is to render UI on the frontend.
+            // The bare TOOL_CALL_* events become rich cards instead of the
+            // generic "⚙ tool(args)" line.
+            const displayTools = new Set([
+              "render_car_grid",       // backend tool: renders on TOOL_CALL_RESULT
+              "render_booking_form",   // declaration-only: renders on TOOL_CALL_END
+              "present_trip_plan",     // declaration-only: renders on TOOL_CALL_END
+            ]);
+            const declarationOnly = new Set(["render_booking_form", "present_trip_plan"]);
+            const isDisplay = displayTools.has(ev.toolCallName);
+            // confirm_changes is the synthetic approval tool emitted alongside the
+            // CustomEvent("function_approval_request"); the real approval id comes
+            // from the CustomEvent so just keep the synthetic tool silent.
+            if (ev.toolCallName === "confirm_changes") {
+              ctx.toolCalls[ev.toolCallId] = { tc, ui: null, isApproval: true, isDisplay: false, declarationOnly: false };
+            } else if (isDisplay) {
+              ctx.toolCalls[ev.toolCallId] = {
+                tc, ui: null, isApproval: false, isDisplay: true,
+                declarationOnly: declarationOnly.has(ev.toolCallName),
+              };
+            } else {
+              ctx.toolCalls[ev.toolCallId] = { tc, ui: appendToolCall(ev.toolCallName, ""), isApproval: false, isDisplay: false, declarationOnly: false };
+            }
+            break;
+          }
+          case "TOOL_CALL_ARGS": {
+            const entry = ctx.toolCalls[ev.toolCallId];
+            if (entry) {
+              entry.tc.function.arguments += ev.delta || "";
+              if (entry.ui) {
+                entry.ui.querySelector(".name").nextSibling.textContent =
+                  "(" + entry.tc.function.arguments.slice(0, 120) + ")";
+              }
+            }
+            break;
+          }
+          case "TOOL_CALL_END": {
+            // Declaration-only display tools (func=None on the server) never get
+            // a TOOL_CALL_RESULT — render them from the streamed arguments here.
+            // Backend tools render on TOOL_CALL_RESULT (see below).
+            const entry = ctx.toolCalls[ev.toolCallId];
+            if (entry && entry.isDisplay && entry.declarationOnly) {
+              let parsed = {};
+              try { parsed = JSON.parse(entry.tc.function.arguments); } catch {}
+              const name = entry.tc.function.name;
+              if (name === "render_booking_form") renderBookingForm(parsed);
+              else if (name === "present_trip_plan") renderTripPlan(parsed);
+              // Declaration-only tools never produce a server-side
+              // TOOL_CALL_RESULT, so synthesize a tool message in the local
+              // history. Without this, the next turn's OpenAI request fails
+              // with "tool_call_ids did not have response messages".
+              messages.push({
+                id: uuid(),
+                role: "tool",
+                content: "[" + name + " rendered on client]",
+                toolCallId: ev.toolCallId,
+              });
+            }
+            break;
+          }
+
+          // MAF canonical HITL: server emits a CustomEvent named
+          // "function_approval_request" with the real approval id that the
+          // pending_approvals registry expects. See agent_framework_ag_ui
+          // _run_common.py:_emit_approval_request.
+          case "CUSTOM": {
+            if (ev.name !== "function_approval_request") break;
+            const v = ev.value || {};
+            const fc = v.function_call || v.functionCall || {};
+            const info = {
+              approvalId: v.id,
+              innerCallId: fc.call_id || fc.callId,
+              innerName: fc.name,
+              innerArgs: fc.arguments,
+            };
+            // Only confirm_reservation requires user approval in this PoC; other
+            // approval requests would conflict with parallel tool execution.
+            if (info.innerName !== "confirm_reservation") {
+              console.warn("Ignoring unexpected approval request for tool:", info.innerName);
+              break;
+            }
+            renderReservationApprovalCard(info).then((approved) =>
+              sendApprovalResult(approved, info)
+            );
+            break;
+          }
+
+          case "TOOL_CALL_RESULT": {
+            // Server-side tool result. Persist to history so subsequent turns see it.
+            const rawContent = typeof ev.content === "string" ? ev.content : JSON.stringify(ev.content);
+            messages.push({
+              id: ev.messageId || uuid(),
+              role: "tool",
+              content: rawContent,
+              tool_call_id: ev.toolCallId,
+            });
+            // If this is a display tool, render its rich UI from the result.
+            const entry = ctx.toolCalls[ev.toolCallId];
+            if (entry && entry.isDisplay) {
+              let parsed = {};
+              try {
+                parsed = typeof ev.content === "object" ? ev.content : JSON.parse(rawContent);
+              } catch { /* keep parsed empty */ }
+              if (parsed.display === "car_grid") {
+                renderCarGrid(parsed);
+              } else if (parsed.display === "booking_form") {
+                renderBookingForm(parsed);
+              }
+            }
+            break;
+          }
+
+          case "STATE_SNAPSHOT":
+            state = ev.snapshot || {};
+            $state.textContent = JSON.stringify(state, null, 2);
+            break;
+          case "STATE_DELTA":
+            state = applyJsonPatch(structuredClone(state), ev.delta || []);
+            $state.textContent = JSON.stringify(state, null, 2);
+            break;
+
+          case "MESSAGES_SNAPSHOT":
+            if (Array.isArray(ev.messages)) {
+              messages = ev.messages;
+            }
+            break;
+
+          // HITL — function approval
+          case "FUNCTION_APPROVAL_REQUEST":
+          case "TOOL_CALL_APPROVAL_REQUEST":
+          case "APPROVAL_REQUEST": {
+            const approvalId = ev.approvalId || ev.toolCallId;
+            const name = ev.toolCallName || ev.functionName || "tool";
+            let args = ev.arguments || {};
+            if (typeof args === "string") {
+              try { args = JSON.parse(args); } catch {}
+            }
+            renderApproval(ev.toolCallId, name, args).then((approved) => {
+              // Send approval response as a follow-up turn.
+              sendTurn("", { approvalResponses: [{ approvalId, approved }] });
+            });
+            break;
+          }
+        }
+      }
+
+      $send.onclick = () => {
+        const v = $input.value.trim();
+        if (!v) return;
+        $input.value = "";
+        sendTurn(v);
+      };
+      $input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $send.click(); }
+      });
+      $reset.onclick = resetAll;
+
+      resetAll();
+    </script>
+  </body>
+</html>
