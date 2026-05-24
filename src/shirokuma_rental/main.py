@@ -13,6 +13,8 @@ from fastapi.staticfiles import StaticFiles
 from .endpoints import (
     agentic_chat,
     agentic_generative_ui,
+    glass_realtime,
+    glass_tool,
     human_in_the_loop,
     reservation,
     shared_state,
@@ -46,7 +48,16 @@ def ui_index() -> FileResponse:
     return FileResponse(_STATIC_DIR / "index.html")
 
 
+@app.get("/glass")
+@app.get("/glass/")
+def glass_index() -> FileResponse:
+    return FileResponse(_STATIC_DIR / "glass.html")
+
+
 app.mount("/ui", StaticFiles(directory=_STATIC_DIR, html=True), name="static")
+
+app.include_router(glass_realtime.router)
+app.include_router(glass_tool.router)
 
 
 add_agent_framework_fastapi_endpoint(app, reservation.build(), "/reservation")

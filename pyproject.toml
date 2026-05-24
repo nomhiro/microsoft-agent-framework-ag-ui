@@ -9,6 +9,7 @@ dependencies = [
     "agent-framework-openai",
     "python-dotenv",
     "pydantic>=2",
+    "requests>=2.34.2",
 ]
 
 [tool.uv]
