@@ -1,0 +1,30 @@
+# Secrets — never bake credentials into the image. The platform injects
+# FOUNDRY_PROJECT_ENDPOINT etc. and auth is keyless (managed identity).
+.env
+.env.*
+!.env.example
+
+# Virtualenvs / caches
+.venv/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# VCS / editor / OS
+.git/
+.gitignore
+.vscode/
+.idea/
+.DS_Store
+
+# Docs, scripts, local UI assets not needed by the hosted runtime
+docs/
+scripts/
+README.md
+
+# azd / infra scratch
+.azure/
+infra/

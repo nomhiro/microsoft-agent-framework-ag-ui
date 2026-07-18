@@ -7,6 +7,8 @@ Tool-based Generative UI via render_car_grid / render_booking_form.
 
 from __future__ import annotations
 
+from typing import Any
+
 from agent_framework import Agent
 
 from ..agent_repair import RepairingAgentFrameworkAgent
@@ -116,11 +118,17 @@ INSTRUCTIONS = """\
 """
 
 
-def build() -> RepairingAgentFrameworkAgent:
-    agent = Agent(
+def build_agent(client: Any | None = None) -> Agent:
+    """The plain MAF Agent (no AG-UI wrapper) — used by the hosted entrypoints.
+
+    `client` lets callers inject a chat client (e.g. the Hosted Agent
+    entrypoint supplies a keyless / Entra-auth client). Local dev keeps the
+    default key-based .env client, so main.py is unaffected.
+    """
+    return Agent(
         name="ShirokumaReservationAssistant",
         instructions=INSTRUCTIONS,
-        client=build_chat_client(),
+        client=client or build_chat_client(),
         tools=[
             search_cars,
             list_stores,
@@ -134,6 +142,10 @@ def build() -> RepairingAgentFrameworkAgent:
             present_trip_plan,
         ],
     )
+
+
+def build(client: Any | None = None) -> RepairingAgentFrameworkAgent:
+    agent = build_agent(client)
     # NOTE: we intentionally drop predict_state_config + require_confirmation=True.
     # That combo causes the server to emit confirm_changes / function_approval_request
     # for tools other than confirm_reservation (e.g. update_reservation) and the
